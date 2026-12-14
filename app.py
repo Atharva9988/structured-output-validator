@@ -2,7 +2,8 @@
 import os
 
 from dotenv import load_dotenv
-from openai import OpenAI
+from google import genai
+from google.genai import types
 from pydantic import ValidationError
 
 from schemas import CustomerSupportTicket
@@ -11,26 +12,28 @@ from schemas import CustomerSupportTicket
 # Load environment variables
 load_dotenv()
 
-API_KEY = os.getenv("OPENAI_API_KEY")
-MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+API_KEY = os.getenv("GEMINI_API_KEY")
+MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 
 if not API_KEY:
-    raise ValueError("OPENAI_API_KEY is missing from the .env file")
+    raise ValueError("GEMINI_API_KEY is missing from the .env file")
 
-client = OpenAI(api_key=API_KEY)
+client = genai.Client(api_key=API_KEY)
 
 MAX_ATTEMPTS = 3
 
 
 def extract_ticket(customer_message: str) -> CustomerSupportTicket:
 
-    messages = [
-        {
-            "role": "system",
-            "content": """
-            You are an AI customer support ticket extractor.
+    repair_instruction = ""
 
-            Extract information from the customer's message.
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+
+        try:
+            print(f"\nAttempt {attempt}/{MAX_ATTEMPTS}")
+
+            prompt = f"""
+            Extract a customer support ticket from the message below.
 
             Rules:
             - Do not invent customer details.
@@ -38,43 +41,27 @@ def extract_ticket(customer_message: str) -> CustomerSupportTicket:
             - Choose only the allowed sentiment and priority values.
             - Set refund_requested to true only if a refund is requested.
             - Provide a practical recommended action.
-            - Return data matching the supplied JSON schema.
+
+            Customer message:
+            {customer_message}
+
+            {repair_instruction}
             """
-        },
-        {
-            "role": "user",
-            "content": customer_message
-        }
-    ]
 
-    for attempt in range(1, MAX_ATTEMPTS + 1):
-
-        raw_output = None
-
-        try:
-            print(f"\nAttempt {attempt}/{MAX_ATTEMPTS}")
-
-            response = client.chat.completions.create(
+            response = client.models.generate_content(
                 model=MODEL,
-                messages=messages,
-                response_format={
-                    "type": "json_schema",
-                    "json_schema": {
-                        "name": "customer_support_ticket",
-                        "strict": True,
-                        "schema": CustomerSupportTicket.model_json_schema()
-                    }
-                }
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=CustomerSupportTicket,
+                    system_instruction=(
+                        "You are an AI customer support ticket extractor. "
+                        "Return accurate structured data."
+                    )
+                )
             )
 
-            message = response.choices[0].message
-
-            if message.refusal:
-                raise RuntimeError(
-                    f"Model refused the request: {message.refusal}"
-                )
-
-            raw_output = message.content
+            raw_output = response.text
 
             if not raw_output:
                 raise ValueError("The model returned an empty response.")
@@ -95,21 +82,17 @@ def extract_ticket(customer_message: str) -> CustomerSupportTicket:
                     "Could not obtain valid structured output after 3 attempts."
                 ) from error
 
-            # Send invalid output and validation errors back to the model
-            messages.append({
-                "role": "assistant",
-                "content": raw_output or "Invalid or empty output."
-            })
+            repair_instruction = f"""
+            Your previous output failed Pydantic validation.
 
-            messages.append({
-                "role": "user",
-                "content": (
-                    "Your previous output failed Pydantic validation.\n"
-                    f"Validation errors: {error}\n"
-                    "Please correct the output and return valid JSON "
-                    "matching the required schema."
-                )
-            })
+            Previous output:
+            {raw_output if 'raw_output' in locals() else 'No output'}
+
+            Validation errors:
+            {error}
+
+            Correct these errors and generate valid structured JSON.
+            """
 
         except ValueError as error:
 
@@ -120,14 +103,12 @@ def extract_ticket(customer_message: str) -> CustomerSupportTicket:
                     "Failed to obtain a usable response after 3 attempts."
                 ) from error
 
-            messages.append({
-                "role": "user",
-                "content": (
-                    f"The previous response was invalid: {error}. "
-                    "Please return a corrected response matching "
-                    "the required schema."
-                )
-            })
+            repair_instruction = f"""
+            Your previous response was invalid:
+            {error}
+
+            Please generate a corrected response matching the schema.
+            """
 
     raise RuntimeError("Structured output generation failed.")
 
