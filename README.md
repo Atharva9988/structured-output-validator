@@ -1,23 +1,24 @@
 
 # Structured Output Validator
 
-An AI-powered customer support ticket extractor that converts unstructured customer messages into structured JSON using OpenAI Structured Outputs and Pydantic validation.
+A Python project that demonstrates how unstructured customer messages can be converted into structured JSON and validated using Pydantic.
+
+The project simulates AI-generated customer support responses and demonstrates how invalid output is rejected and corrected through a retry mechanism.
 
 ## Features
 
-- Generates structured JSON using OpenAI Structured Outputs.
-- Defines a strict schema using Pydantic.
-- Validates required fields and data types.
-- Rejects invalid data.
-- Includes a retry and repair mechanism.
+- Defines a structured data schema using Pydantic.
+- Validates JSON fields and data types.
+- Restricts values using Literal types.
+- Rejects unexpected fields.
+- Detects invalid model responses.
+- Demonstrates a retry and repair workflow.
 - Returns validated, typed Python objects.
 
 ## Tech Stack
 
 - Python
-- OpenAI API
 - Pydantic
-- python-dotenv
 
 ## Project Structure
 
@@ -32,7 +33,7 @@ structured-output-validator/
 └── README.md
 ```
 
-## Setup Instructions
+## Installation
 
 ### 1. Clone the repository
 
@@ -61,62 +62,75 @@ Windows:
 pip install -r requirements.txt
 ```
 
-### 5. Configure the API key
+## Usage
 
-Create a `.env` file in the project directory.
-
-Add:
-
-```env
-OPENAI_API_KEY=your_api_key
-OPENAI_MODEL=gpt-4o-mini
-```
-
-Replace the placeholder with your actual OpenAI API key.
-
-### 6. Run the application
+Run the application:
 
 ```bash
 python app.py
 ```
 
-### 7. Run validation tests
+Enter a customer message when prompted.
+
+Example:
+
+```text
+My name is Rahul. I received a damaged laptop
+and want a full refund. I am very disappointed.
+```
+
+## Example Output
+
+```json
+{
+    "customer_name": "Rahul",
+    "issue_summary": "Customer received a damaged laptop.",
+    "sentiment": "negative",
+    "priority": "high",
+    "refund_requested": true,
+    "recommended_action": "Review the refund request and arrange a replacement or refund."
+}
+```
+
+## Validation and Retry Mechanism
+
+The application demonstrates a three-attempt validation workflow.
+
+1. A simulated model generates structured JSON.
+2. Pydantic validates the generated response.
+3. Invalid values and data types are rejected.
+4. The application retries after validation failure.
+5. Valid data is returned as a CustomerSupportTicket object.
+
+The demonstration intentionally generates invalid data on the first attempt and valid data on the second attempt.
+
+## Running Validation Tests
+
+Execute:
 
 ```bash
 python test_validation.py
 ```
 
-## Example Input
+The tests verify that:
 
-"My name is Rahul. I received a damaged product and want a refund. I am very disappointed."
+- Valid structured data is accepted.
+- Invalid structured data is rejected.
 
-## Expected Output
+## Implementation Note
 
-The application extracts:
+This repository currently uses simulated model responses to demonstrate the validation and retry pipeline.
 
-- Customer name
-- Issue summary
-- Sentiment
-- Priority
-- Refund request status
-- Recommended action
-
-The result is returned as validated JSON.
-
-## Validation and Error Handling
-
-Pydantic validates the generated output against the defined schema.
-
-If validation fails, the application sends the validation errors back to the model and requests corrected output.
-
-The application allows a maximum of three attempts. If all attempts fail, it raises an error instead of returning invalid data.
+It does not make live AI API calls. The simulated response generator can be replaced with an actual LLM integration while retaining the Pydantic schema and validation layer.
 
 ## Security
 
-API keys are stored in `.env`.
+No API key is required for the current demonstration.
 
 The `.env` file is excluded from Git using `.gitignore`.
 
 ## Author
 
 Atharva Thorve
+
+GitHub: https://github.com/Atharva9988
